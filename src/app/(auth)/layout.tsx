@@ -12,7 +12,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="w-full max-w-md">{children}</div>
       </main>
       <footer className="p-6 text-center text-xs text-slate-400">
-        © {new Date().getFullYear()} My Oro — Trading involves risk
+        © My Oro — Trading involves risk
       </footer>
     </div>
   );

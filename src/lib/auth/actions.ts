@@ -12,28 +12,21 @@ export async function signUp(formData: FormData) {
   const fullName = String(formData.get("full_name") || "").trim();
   const referralCode = String(formData.get("referral_code") || "").trim();
 
-  if (!email || !password) {
-    return { error: "Email and password are required." };
-  }
-  if (password.length < 6) {
-    return { error: "Password must be at least 6 characters." };
-  }
+  if (!email || !password) return { error: "Email and password are required." };
+  if (password.length < 6) return { error: "Password must be at least 6 characters." };
 
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      data: {
-        full_name: fullName,
-        referral_code_used: referralCode || null,
-      },
+      data: { full_name: fullName },
       emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/auth/callback`,
     },
   });
 
   if (error) return { error: error.message };
 
-  // Generate referral code for the new user and handle referred_by
+  // Generate referral code for new user + link referrer
   if (data.user) {
     const { createAdminClient } = await import("@/lib/supabase/admin");
     const admin = createAdminClient();
@@ -65,21 +58,17 @@ export async function signIn(formData: FormData) {
   const email = String(formData.get("email") || "").trim();
   const password = String(formData.get("password") || "");
 
-  if (!email || !password) {
-    return { error: "Email and password are required." };
-  }
+  if (!email || !password) return { error: "Email and password are required." };
 
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: error.message };
 
-  revalidatePath("/", "layout");
   redirect("/dashboard");
 }
 
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  revalidatePath("/", "layout");
   redirect("/login");
 }
 

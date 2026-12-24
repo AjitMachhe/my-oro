@@ -17,11 +17,7 @@ export async function getCurrentUser() {
 }
 
 export async function requireUser() {
-  const res = await getCurrentUser();
-  if (!res) {
-    return null;
-  }
-  return res;
+  return await getCurrentUser();
 }
 
 export async function requireAdmin() {

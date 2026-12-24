@@ -13,7 +13,9 @@ export async function middleware(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value)
+          );
           supabaseResponse = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
@@ -34,20 +36,20 @@ export async function middleware(request: NextRequest) {
     url.pathname.startsWith("/forgot-password") ||
     url.pathname.startsWith("/reset-password");
 
-  // Not logged in, visiting protected page → redirect to login
-  if (!user && (url.pathname.startsWith("/dashboard") || url.pathname.startsWith("/admin"))) {
+  if (
+    !user &&
+    (url.pathname.startsWith("/dashboard") || url.pathname.startsWith("/admin"))
+  ) {
     url.pathname = "/login";
     url.searchParams.set("next", request.nextUrl.pathname);
     return NextResponse.redirect(url);
   }
 
-  // Logged in, visiting auth page → redirect to dashboard
   if (user && isAuthPage) {
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);
   }
 
-  // Admin route guard
   if (user && url.pathname.startsWith("/admin")) {
     const { data: profile } = await supabase
       .from("profiles")
