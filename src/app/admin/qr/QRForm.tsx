@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Save } from "lucide-react";
-import { saveQR } from "@/lib/admin-actions";
+import { Save, UploadCloud } from "lucide-react";
+import { saveQRFromFile } from "@/lib/admin-actions";
 
 export default function QRForm() {
   const [error, setError] = useState<string | null>(null);
@@ -13,7 +13,7 @@ export default function QRForm() {
     setLoading(true);
     setError(null);
     setSuccess(null);
-    const res = await saveQR(formData);
+    const res = await saveQRFromFile(formData);
     if (res?.error) setError(res.error);
     if (res?.success) setSuccess(res.success);
     setLoading(false);
@@ -22,6 +22,7 @@ export default function QRForm() {
   return (
     <div className="rounded-2xl bg-white border border-slate-200 p-6">
       <h2 className="font-semibold text-slate-900 mb-4">Update QR / wallet</h2>
+
       <form action={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-slate-700">Network</label>
@@ -32,6 +33,7 @@ export default function QRForm() {
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
+
         <div>
           <label className="block text-sm font-medium text-slate-700">
             BEP20 wallet address
@@ -44,23 +46,20 @@ export default function QRForm() {
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
+
         <div>
           <label className="block text-sm font-medium text-slate-700">
-            QR image URL
+            QR image (upload from your PC)
           </label>
           <input
-            name="qr_image_url"
-            type="url"
+            name="qr_file"
+            type="file"
+            accept="image/*"
             required
-            placeholder="https://..."
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="mt-1 w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-emerald-700 file:font-semibold hover:file:bg-emerald-100"
           />
           <p className="text-xs text-slate-500 mt-1">
-            Tip: you can use a QR generator URL like{" "}
-            <span className="font-mono">
-              https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=YOUR_ADDRESS
-            </span>
-            . Or upload your QR somewhere and paste the URL.
+            PNG / JPG. Any size under 5 MB. Square is best (e.g. 512×512).
           </p>
         </div>
 
@@ -80,8 +79,8 @@ export default function QRForm() {
           disabled={loading}
           className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 text-white px-5 py-2.5 text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition"
         >
-          <Save className="w-4 h-4" />
-          {loading ? "Saving..." : "Update QR"}
+          <UploadCloud className="w-4 h-4" />
+          {loading ? "Uploading..." : "Upload QR & save"}
         </button>
       </form>
     </div>

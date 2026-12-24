@@ -293,3 +293,56 @@ export async function saveQR(formData: FormData) {
   revalidatePath("/dashboard/deposit");
   return { success: "QR / wallet updated. Old QR archived." };
 }
+// ===================== QR UPLOAD (from local file) =====================
+
+export async function saveQRFromFile(formData: FormData) {
+  const { supabase, adminId } = await requireAdminOrThrow();
+
+  const wallet = String(formData.get("wallet_address") || "").trim();
+  const network = String(formData.get("network") || "BEP20").trim();
+  const file = formData.get("qr_file") as File | null;
+
+  if (!wallet) return { error: "Wallet address required." };
+  if (!file || file.size === 0) return { error: "Please choose a QR image file." };
+  if (!file.type.startsWith("image/")) return { error: "QR must be an image file." };
+  if (file.size > 5 * 1024 * 1024) return { error: "Image must be under 5 MB." };
+
+  const ext = file.name.split(".").pop() || "png";
+  const path = `qr-${Date.now()}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("qr")
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (uploadError) return { error: `Upload failed: ${uploadError.message}` };
+
+  const { data: pub } = supabase.storage.from("qr").getPublicUrl(path);
+  const publicUrl = pub.publicUrl;
+
+  // Archive existing active QRs
+  await supabase
+    .from("qr_configs")
+    .update({ is_active: false, archived_at: new Date().toISOString() })
+    .eq("is_active", true);
+
+  const { error } = await supabase.from("qr_configs").insert({
+    network,
+    wallet_address: wallet,
+    qr_image_url: publicUrl,
+    is_active: true,
+    created_by: adminId,
+  });
+  if (error) return { error: error.message };
+
+  await supabase.from("audit_log").insert({
+    admin_id: adminId,
+    action: "qr_uploaded",
+    target_table: "qr_configs",
+    reason: "Uploaded QR image from admin panel",
+    after_data: { wallet, network, publicUrl },
+  });
+
+  revalidatePath("/admin/qr");
+  revalidatePath("/dashboard/deposit");
+  return { success: "QR image uploaded. Old QR archived." };
+}

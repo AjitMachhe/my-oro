@@ -1,6 +1,7 @@
 import { QrCode } from "lucide-react";
 import { requireUser } from "@/lib/auth/role";
 import DepositForm from "./DepositForm";
+import CopyButton from "@/components/CopyButton";
 
 export default async function DepositPage() {
   const res = await requireUser();
@@ -36,18 +37,23 @@ export default async function DepositPage() {
             Deposit address not configured yet. Please contact admin.
           </p>
         ) : (
-          <div className="flex flex-col sm:flex-row gap-6 items-start">
+          <div className="flex flex-col sm:flex-row gap-8 items-start">
             {qr.qr_image_url && (
-              <img
-                src={qr.qr_image_url}
-                alt="BEP20 QR code"
-                className="w-44 h-44 rounded-xl border border-slate-200 object-contain bg-white p-2"
-              />
+              <div className="p-3 rounded-2xl border border-slate-200 bg-white shadow-sm mx-auto sm:mx-0">
+                <img
+                  src={qr.qr_image_url}
+                  alt="BEP20 QR code"
+                  className="w-64 h-64 sm:w-72 sm:h-72 object-contain rounded-xl"
+                />
+              </div>
             )}
-            <div className="flex-1">
-              <p className="text-xs uppercase text-slate-500 font-semibold">
-                {qr.network} Address
-              </p>
+            <div className="flex-1 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs uppercase text-slate-500 font-semibold">
+                  {qr.network} Address
+                </p>
+                <CopyButton text={qr.wallet_address} label="Copy address" />
+              </div>
               <p className="mt-1 font-mono text-sm text-slate-900 break-all bg-slate-50 rounded-lg p-3 border border-slate-200">
                 {qr.wallet_address}
               </p>

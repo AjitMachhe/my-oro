@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth/role";
 import QRForm from "./QRForm";
+import CopyButton from "@/components/CopyButton";
 
 export default async function AdminQRPage() {
   const res = await requireAdmin();
@@ -31,20 +32,28 @@ export default async function AdminQRPage() {
       </div>
 
       {active && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-5">
-          <p className="text-xs uppercase text-slate-500 font-semibold mb-3">
+        <div className="rounded-2xl bg-white border border-slate-200 p-6">
+          <p className="text-xs uppercase text-slate-500 font-semibold mb-4">
             Current active QR
           </p>
-          <div className="flex flex-col sm:flex-row gap-5 items-start">
-            <img
-              src={active.qr_image_url}
-              alt="QR"
-              className="w-40 h-40 object-contain rounded-xl border border-slate-200 bg-white p-2"
-            />
-            <div className="text-sm">
-              <p className="text-xs text-slate-500">Network: {active.network}</p>
+          <div className="flex flex-col sm:flex-row gap-8 items-start">
+            <div className="p-3 rounded-2xl border border-slate-200 bg-white shadow-sm mx-auto sm:mx-0">
+              <img
+                src={active.qr_image_url}
+                alt="QR"
+                className="w-64 h-64 sm:w-72 sm:h-72 object-contain rounded-xl"
+              />
+            </div>
+            <div className="text-sm flex-1 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-slate-500">Network: {active.network}</p>
+                <CopyButton text={active.wallet_address} label="Copy address" />
+              </div>
               <p className="mt-2 font-mono text-sm text-slate-900 break-all bg-slate-50 p-3 rounded-lg border border-slate-200">
                 {active.wallet_address}
+              </p>
+              <p className="mt-3 text-xs text-slate-500">
+                💡 Right-click the QR image → &ldquo;Open image in new tab&rdquo; to preview it large.
               </p>
             </div>
           </div>
@@ -62,7 +71,7 @@ export default async function AdminQRPage() {
                 <img
                   src={a.qr_image_url}
                   alt="old"
-                  className="w-10 h-10 rounded border border-slate-200 object-contain bg-white"
+                  className="w-12 h-12 rounded border border-slate-200 object-contain bg-white"
                 />
                 <span className="font-mono break-all">{a.wallet_address}</span>
                 <span className="ml-auto whitespace-nowrap">
