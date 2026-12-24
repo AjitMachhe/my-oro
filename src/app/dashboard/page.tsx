@@ -1,73 +1,207 @@
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight, ArrowDownRight, Wallet, TrendingUp, Clock } from "lucide-react";
 import { requireUser } from "@/lib/auth/role";
-import { redirect } from "next/navigation";
-import { signOut } from "@/lib/auth/actions";
 
-export default async function DashboardPage() {
+export default async function DashboardOverview() {
   const res = await requireUser();
-  if (!res) redirect("/login");
+  if (!res) return null;
+  const { supabase, user, profile } = res;
 
-  const { user, profile } = res;
+  const { data: balances } = await supabase
+    .from("user_balances")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("updated_at", { ascending: false })
+    .limit(1);
+
+  const bal = balances?.[0];
+  const principal = Number(bal?.principal || 0);
+  const profit = Number(bal?.profit_share || 0);
+  const total = Number(bal?.balance || 0);
+
+  const { data: deposits } = await supabase
+    .from("deposits")
+    .select("id, amount, status, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  const { data: withdrawals } = await supabase
+    .from("withdrawals")
+    .select("id, amount, status, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(5);
 
   return (
-    <main className="min-h-screen bg-slate-50 p-8">
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Header card */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="bg-gradient-to-r from-indigo-600 to-indigo-500 px-8 py-6">
-            <h1 className="text-3xl font-bold text-white">My Oro</h1>
-            <p className="text-indigo-100 text-sm mt-1">
-              Welcome back, {profile?.full_name || user.email}
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* Welcome */}
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
+          Welcome, {profile?.full_name || user.email}
+        </h1>
+        <p className="text-slate-500 text-sm mt-1">
+          Your trading account overview. Updates daily morning.
+        </p>
+      </div>
 
-          <div className="p-8">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                <p className="text-xs uppercase tracking-wide text-slate-500">Email</p>
-                <p className="font-semibold text-slate-900 mt-1 break-all">{user.email}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                <p className="text-xs uppercase tracking-wide text-slate-500">Role</p>
-                <p className="font-semibold text-slate-900 mt-1 capitalize">
-                  {profile?.role || "user"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                <p className="text-xs uppercase tracking-wide text-slate-500">Referral code</p>
-                <p className="font-semibold text-indigo-600 mt-1">
-                  {profile?.referral_code || "Not generated yet"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                <p className="text-xs uppercase tracking-wide text-slate-500">BEP20 wallet</p>
-                <p className="font-semibold text-slate-900 mt-1 break-all">
-                  {profile?.bep20_wallet || "Not set"}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-8 flex items-center justify-between border-t border-slate-100 pt-6">
-              <p className="text-sm text-slate-500">
-                Account is active. More features coming soon.
-              </p>
-              <form action={signOut}>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-slate-900 text-white px-4 py-2 text-sm font-semibold hover:bg-slate-700 transition"
-                >
-                  Sign out
-                </button>
-              </form>
-            </div>
+      {/* Balance cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-xs uppercase tracking-wide text-slate-500">Principal</p>
+            <Wallet className="w-4 h-4 text-slate-400" />
           </div>
+          <p className="mt-2 text-2xl font-extrabold text-slate-900">
+            ${principal.toFixed(2)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">Your deposited amount</p>
         </div>
 
-        {/* Disclaimer */}
-        <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800">
-          <strong>Risk Warning:</strong> My Oro is not responsible for any trading losses. Invest
-          only the amount you can afford to lose.
+        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-xs uppercase tracking-wide text-slate-500">Profit share</p>
+            {profit >= 0 ? (
+              <ArrowUpRight className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <ArrowDownRight className="w-4 h-4 text-rose-600" />
+            )}
+          </div>
+          <p
+            className={`mt-2 text-2xl font-extrabold ${
+              profit > 0 ? "text-emerald-600" : profit < 0 ? "text-rose-600" : "text-slate-900"
+            }`}
+          >
+            {profit > 0 ? "+" : ""}${profit.toFixed(2)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">Latest cycle result</p>
+        </div>
+
+        <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-500 text-white p-5 shadow-lg shadow-indigo-200">
+          <div className="flex items-center justify-between">
+            <p className="text-xs uppercase tracking-wide text-indigo-100">Total balance</p>
+            <TrendingUp className="w-4 h-4 text-indigo-200" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold">${total.toFixed(2)}</p>
+          <p className="mt-1 text-xs text-indigo-100">Withdrawable Friday</p>
         </div>
       </div>
-    </main>
+
+      {/* Quick actions */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Link
+          href="/dashboard/deposit"
+          className="group rounded-2xl bg-white border border-slate-200 p-5 hover:border-indigo-300 hover:shadow-md transition"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-slate-900">Deposit USDT</span>
+            <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition" />
+          </div>
+          <p className="text-xs text-slate-500 mt-1">Add to your trading pool</p>
+        </Link>
+
+        <Link
+          href="/dashboard/withdraw"
+          className="group rounded-2xl bg-white border border-slate-200 p-5 hover:border-indigo-300 hover:shadow-md transition"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-slate-900">Request withdrawal</span>
+            <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition" />
+          </div>
+          <p className="text-xs text-slate-500 mt-1">Paid Friday end of day (IST)</p>
+        </Link>
+
+        <Link
+          href="/dashboard/profile"
+          className="group rounded-2xl bg-white border border-slate-200 p-5 hover:border-indigo-300 hover:shadow-md transition"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-slate-900">Profile & wallet</span>
+            <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition" />
+          </div>
+          <p className="text-xs text-slate-500 mt-1">Set your BEP20 wallet</p>
+        </Link>
+      </div>
+
+      {/* Recent activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl bg-white border border-slate-200 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-slate-900">Recent deposits</h2>
+            <Link
+              href="/dashboard/history"
+              className="text-xs text-indigo-600 font-medium hover:underline"
+            >
+              View all
+            </Link>
+          </div>
+          {!deposits || deposits.length === 0 ? (
+            <p className="text-sm text-slate-400">No deposits yet.</p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {deposits.map((d) => (
+                <li key={d.id} className="flex items-center justify-between">
+                  <span className="font-medium text-slate-800">${Number(d.amount).toFixed(2)}</span>
+                  <StatusBadge status={d.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-2xl bg-white border border-slate-200 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-slate-900">Recent withdrawals</h2>
+            <Link
+              href="/dashboard/history"
+              className="text-xs text-indigo-600 font-medium hover:underline"
+            >
+              View all
+            </Link>
+          </div>
+          {!withdrawals || withdrawals.length === 0 ? (
+            <p className="text-sm text-slate-400">No withdrawal requests yet.</p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {withdrawals.map((w) => (
+                <li key={w.id} className="flex items-center justify-between">
+                  <span className="font-medium text-slate-800">${Number(w.amount).toFixed(2)}</span>
+                  <StatusBadge status={w.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {/* Referral */}
+      <div className="rounded-2xl bg-white border border-slate-200 p-5">
+        <h2 className="font-semibold text-slate-900">Your referral code</h2>
+        <p className="text-sm text-slate-500 mt-1">
+          Share this code — earn a % of your referred users&apos; profit (set by admin).
+        </p>
+        <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 font-mono text-sm font-bold text-indigo-700">
+          {profile?.referral_code || "Not generated yet"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    pending: "bg-amber-50 text-amber-700 border-amber-200",
+    approved: "bg-indigo-50 text-indigo-700 border-indigo-200",
+    paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    rejected: "bg-rose-50 text-rose-700 border-rose-200",
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold capitalize ${
+        styles[status] || "bg-slate-50 text-slate-600 border-slate-200"
+      }`}
+    >
+      {status}
+    </span>
   );
 }

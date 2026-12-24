@@ -13,7 +13,7 @@ export async function getCurrentUser() {
     .eq("id", user.id)
     .single();
 
-  return { user, profile };
+  return { supabase, user, profile };
 }
 
 export async function requireUser() {

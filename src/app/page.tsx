@@ -1,49 +1,237 @@
 import { Suspense } from "react";
+import Link from "next/link";
+import { ArrowRight, Lock, QrCode, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import SiteLayout from "@/components/SiteLayout";
+import PnLCountUp from "@/components/PnLCountUp";
 import { createClient } from "@/lib/supabase/server";
 
-async function SettingsTest() {
+async function HomeData() {
   const supabase = await createClient();
 
-  const { data: settings, error } = await supabase
+  const { data: settings } = await supabase
     .from("site_settings")
-    .select("*")
+    .select("show_ticket, show_volume, show_prices, show_time")
     .eq("id", 1)
     .single();
 
-  if (error) {
-    return (
-      <div className="mt-6 rounded-lg bg-red-50 border border-red-200 p-4 text-red-700">
-        <p className="font-semibold">Connection failed</p>
-        <p className="text-sm mt-1">{error.message}</p>
-      </div>
-    );
-  }
+  const { data: trades } = await supabase
+    .from("trades")
+    .select("*")
+    .order("open_time", { ascending: false })
+    .limit(20);
+
+  const tradeList = trades || [];
+  const totalPnL = tradeList.reduce(
+    (sum, t) => sum + Number(t.is_open ? t.floating_pnl || 0 : t.profit || 0),
+    0
+  );
+
+  const hasTrades = tradeList.length > 0;
 
   return (
-    <div className="mt-6 rounded-lg bg-green-50 border border-green-200 p-4 text-green-800">
-      <p className="font-semibold">✅ Connected to Supabase</p>
-      <p className="text-sm mt-2">
-        <span className="font-medium">Disclaimer in DB:</span>{" "}
-        {settings?.disclaimer_text}
-      </p>
-    </div>
+    <SiteLayout>
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50/70 via-white to-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-12">
+          <div className="text-center max-w-3xl mx-auto">
+            <div className="inline-flex items-center gap-2 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold px-3 py-1 mb-4">
+              <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
+              Live Trading Desk
+            </div>
+            <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight">
+              Your trading desk,{" "}
+              <span className="text-indigo-600">transparent.</span>
+            </h1>
+            <p className="mt-4 text-slate-600 text-base sm:text-lg">
+              Daily live PnL, weekly Friday settlements, and 30% profit share credited to
+              active accounts. Minimum deposit 100 USDT (BEP20).
+            </p>
+          </div>
+
+          {/* Big PnL Card */}
+          <div className="mt-10 max-w-2xl mx-auto">
+            <div className="rounded-3xl bg-white border border-slate-200 shadow-lg shadow-indigo-100/60 p-8 text-center">
+              <p className="text-sm font-medium text-slate-500">
+                Today&apos;s Live PnL
+              </p>
+
+              {!hasTrades ? (
+                <p className="mt-3 text-2xl font-bold text-slate-400">
+                  No trades today
+                </p>
+              ) : (
+                <div className="mt-3 flex items-center justify-center gap-2">
+                  {totalPnL >= 0 ? (
+                    <TrendingUp className="w-7 h-7 text-emerald-600" />
+                  ) : (
+                    <TrendingDown className="w-7 h-7 text-rose-600" />
+                  )}
+                  <PnLCountUp value={totalPnL} className="text-4xl font-extrabold" />
+                </div>
+              )}
+
+              <p className="mt-2 text-xs text-slate-400">
+                {hasTrades
+                  ? `Based on ${tradeList.length} trade${
+                      tradeList.length === 1 ? "" : "s"
+                    } — updates live`
+                  : "Waiting for the next market move"}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Trades table */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-xl font-bold text-slate-900">Recent Trades</h2>
+          <span className="text-xs text-slate-400">Auto-refreshes</span>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+          {!hasTrades ? (
+            <div className="p-10 text-center text-slate-500 text-sm">
+              No trades today yet. Check back soon.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+                  <tr>
+                    {settings?.show_ticket && <th className="px-4 py-3">Ticket</th>}
+                    <th className="px-4 py-3">Symbol</th>
+                    <th className="px-4 py-3">Side</th>
+                    {settings?.show_volume && <th className="px-4 py-3">Volume</th>}
+                    {settings?.show_prices && <th className="px-4 py-3">Open</th>}
+                    {settings?.show_prices && <th className="px-4 py-3">Close</th>}
+                    {settings?.show_time && <th className="px-4 py-3">Time</th>}
+                    <th className="px-4 py-3 text-right">PnL</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {tradeList.map((t) => {
+                    const pnl = Number(t.is_open ? t.floating_pnl || 0 : t.profit || 0);
+                    return (
+                      <tr key={t.id} className="hover:bg-slate-50/70 transition">
+                        {settings?.show_ticket && (
+                          <td className="px-4 py-3 text-slate-500 font-mono text-xs">
+                            #{t.ticket}
+                          </td>
+                        )}
+                        <td className="px-4 py-3 font-semibold text-slate-900">
+                          {t.symbol}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
+                              t.direction === "buy"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-rose-50 text-rose-700"
+                            }`}
+                          >
+                            {t.direction ? t.direction.toUpperCase() : "—"}
+                          </span>
+                        </td>
+                        {settings?.show_volume && (
+                          <td className="px-4 py-3 text-slate-700">{t.volume}</td>
+                        )}
+                        {settings?.show_prices && (
+                          <td className="px-4 py-3 text-slate-700">{t.open_price}</td>
+                        )}
+                        {settings?.show_prices && (
+                          <td className="px-4 py-3 text-slate-700">
+                            {t.is_open ? "—" : t.close_price}
+                          </td>
+                        )}
+                        {settings?.show_time && (
+                          <td className="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">
+                            {t.open_time
+                              ? new Date(t.open_time).toLocaleString("en-IN", {
+                                  timeZone: "Asia/Kolkata",
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                })
+                              : "—"}
+                          </td>
+                        )}
+                        <td
+                          className={`px-4 py-3 text-right font-bold ${
+                            pnl > 0
+                              ? "text-emerald-600"
+                              : pnl < 0
+                              ? "text-rose-600"
+                              : "text-slate-500"
+                          }`}
+                        >
+                          {pnl > 0 ? "+" : ""}${pnl.toFixed(2)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* How it works teaser */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-16">
+        <div className="rounded-3xl bg-slate-900 text-white p-8 sm:p-10 grid sm:grid-cols-3 gap-6">
+          <div>
+            <div className="w-10 h-10 rounded-xl bg-indigo-500 flex items-center justify-center mb-3">
+              <QrCode className="w-5 h-5" />
+            </div>
+            <h3 className="font-semibold text-lg">1. Deposit USDT</h3>
+            <p className="text-slate-300 text-sm mt-1">
+              Minimum 100 USDT on BEP20. Send screenshot for admin approval.
+            </p>
+          </div>
+          <div>
+            <div className="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center mb-3">
+              <TrendingUp className="w-5 h-5" />
+            </div>
+            <h3 className="font-semibold text-lg">2. Weekly Trading Cycle</h3>
+            <p className="text-slate-300 text-sm mt-1">
+              Pool trades Mon–Fri. You earn 30% of the profit share; operator keeps 70%.
+            </p>
+          </div>
+          <div>
+            <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center mb-3">
+              <Wallet className="w-5 h-5" />
+            </div>
+            <h3 className="font-semibold text-lg">3. Friday Settlement</h3>
+            <p className="text-slate-300 text-sm mt-1">
+              Withdraw your balance any Friday end of day in USDT (BEP20).
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-8 text-center">
+          <Link
+            href="/how-it-works"
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 text-white px-6 py-3 font-semibold hover:bg-indigo-700 transition"
+          >
+            Read the full rules
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </section>
+    </SiteLayout>
   );
 }
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <main className="min-h-screen flex items-center justify-center bg-white p-8">
-      <div className="max-w-xl w-full rounded-2xl border border-slate-200 p-8 shadow-sm">
-        <h1 className="text-3xl font-bold text-indigo-600">My Oro</h1>
-        <p className="text-slate-500 mt-1">Step 3 — Supabase connection test</p>
-        <Suspense
-          fallback={
-            <p className="mt-6 text-sm text-slate-500">Loading...</p>
-          }
-        >
-          <SettingsTest />
-        </Suspense>
-      </div>
-    </main>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-400 text-sm">
+          Loading My Oro...
+        </div>
+      }
+    >
+      <HomeData />
+    </Suspense>
   );
 }
