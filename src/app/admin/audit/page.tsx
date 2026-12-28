@@ -1,4 +1,4 @@
-export const instant = false;
+
 import { requireAdmin } from "@/lib/auth/role";
 
 export default async function AdminAuditPage() {
