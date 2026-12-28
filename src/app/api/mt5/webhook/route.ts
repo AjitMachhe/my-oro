@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const admin = createAdminClient();
 
-    // Find current cycle
+    // Find current trading cycle
     const { data: cycle, error: cycleErr } = await admin
       .from("cycles")
       .select("id, status")
@@ -23,6 +23,10 @@ export async function POST(req: NextRequest) {
       .order("week_start", { ascending: true })
       .limit(1)
       .single();
+
+    if (cycleErr && cycleErr.code !== "PGRST116") {
+      console.error("[mt5] cycle lookup error:", cycleErr);
+    }
 
     const errors: string[] = [];
 
@@ -49,7 +53,7 @@ export async function POST(req: NextRequest) {
         { onConflict: "ticket" }
       );
       if (error) {
-        console.error("[mt5 webhook] open upsert error:", error);
+        console.error("[mt5] open upsert error:", error);
         errors.push(`open ${t.ticket}: ${error.message}`);
       }
     }
@@ -79,24 +83,23 @@ export async function POST(req: NextRequest) {
         { onConflict: "ticket" }
       );
       if (error) {
-        console.error("[mt5 webhook] closed upsert error:", error);
+        console.error("[mt5] closed upsert error:", error);
         errors.push(`closed ${t.ticket}: ${error.message}`);
       }
     }
 
     return NextResponse.json({
-      ok: true,
+      ok: errors.length === 0,
       cycle_id: cycle?.id ?? null,
-      cycle_error: cycleErr?.message ?? null,
       open_synced: openTrades.length,
       closed_synced: closedTrades.length,
       errors,
     });
   } catch (e) {
-    console.error("[mt5 webhook] exception:", e);
+    console.error("[mt5] webhook exception:", e);
     return NextResponse.json(
-      { error: "Webhook failed", detail: String(e) },
-      { status: 500 }
+      { ok: false, error: "Webhook failed", detail: String(e) },
+      { status: 200 } // return 200 so MT5 stops spamming 500, but shows ok:false
     );
   }
 }
