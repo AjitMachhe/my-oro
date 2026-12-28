@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, ArrowDownRight, Wallet, TrendingUp, Clock } from "lucide-react";
 import { requireUser } from "@/lib/auth/role";
+import AutoRefresh from "@/components/AutoRefresh";
+
 
 export default async function DashboardOverview() {
   const res = await requireUser();
@@ -35,6 +37,7 @@ export default async function DashboardOverview() {
 
   return (
     <div className="space-y-6">
+      <AutoRefresh intervalMs={2000} />
       {/* Welcome */}
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">

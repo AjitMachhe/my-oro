@@ -1,16 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Lock, QrCode, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { ArrowRight, QrCode, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import SiteLayout from "@/components/SiteLayout";
 import PnLCountUp from "@/components/PnLCountUp";
 import { createClient } from "@/lib/supabase/server";
+import AutoRefresh from "@/components/AutoRefresh";
+
 
 async function HomeData() {
   const supabase = await createClient();
 
   const { data: settings } = await supabase
     .from("site_settings")
-    .select("show_ticket, show_volume, show_prices, show_time")
+    .select("*")
     .eq("id", 1)
     .single();
 
@@ -30,6 +32,7 @@ async function HomeData() {
 
   return (
     <SiteLayout>
+       <AutoRefresh intervalMs={2000} />
       {/* Hero */}
       <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50/70 via-white to-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-12">
@@ -51,14 +54,10 @@ async function HomeData() {
           {/* Big PnL Card */}
           <div className="mt-10 max-w-2xl mx-auto">
             <div className="rounded-3xl bg-white border border-slate-200 shadow-lg shadow-indigo-100/60 p-8 text-center">
-              <p className="text-sm font-medium text-slate-500">
-                Today&apos;s Live PnL
-              </p>
+              <p className="text-sm font-medium text-slate-500">Today&apos;s Live PnL</p>
 
               {!hasTrades ? (
-                <p className="mt-3 text-2xl font-bold text-slate-400">
-                  No trades today
-                </p>
+                <p className="mt-3 text-2xl font-bold text-slate-400">No trades today</p>
               ) : (
                 <div className="mt-3 flex items-center justify-center gap-2">
                   {totalPnL >= 0 ? (
@@ -96,17 +95,19 @@ async function HomeData() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
+              <table className="w-full text-sm text-left whitespace-nowrap">
                 <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
                   <tr>
-                    {settings?.show_ticket && <th className="px-4 py-3">Ticket</th>}
-                    <th className="px-4 py-3">Symbol</th>
-                    <th className="px-4 py-3">Side</th>
-                    {settings?.show_volume && <th className="px-4 py-3">Volume</th>}
-                    {settings?.show_prices && <th className="px-4 py-3">Open</th>}
-                    {settings?.show_prices && <th className="px-4 py-3">Close</th>}
+                    {settings?.show_symbol && <th className="px-4 py-3">Symbol</th>}
                     {settings?.show_time && <th className="px-4 py-3">Time</th>}
-                    <th className="px-4 py-3 text-right">PnL</th>
+                    {settings?.show_type && <th className="px-4 py-3">Type</th>}
+                    {settings?.show_volume && <th className="px-4 py-3">Volume</th>}
+                    {settings?.show_prices && <th className="px-4 py-3">Price</th>}
+                    {settings?.show_sl && <th className="px-4 py-3">S / L</th>}
+                    {settings?.show_tp && <th className="px-4 py-3">T / P</th>}
+                    {settings?.show_close_price && <th className="px-4 py-3">Price</th>}
+                    {settings?.show_profit && <th className="px-4 py-3 text-right">Profit</th>}
+                    {settings?.show_ticket && <th className="px-4 py-3">Ticket</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -114,38 +115,13 @@ async function HomeData() {
                     const pnl = Number(t.is_open ? t.floating_pnl || 0 : t.profit || 0);
                     return (
                       <tr key={t.id} className="hover:bg-slate-50/70 transition">
-                        {settings?.show_ticket && (
-                          <td className="px-4 py-3 text-slate-500 font-mono text-xs">
-                            #{t.ticket}
-                          </td>
-                        )}
-                        <td className="px-4 py-3 font-semibold text-slate-900">
-                          {t.symbol}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
-                              t.direction === "buy"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-rose-50 text-rose-700"
-                            }`}
-                          >
-                            {t.direction ? t.direction.toUpperCase() : "—"}
-                          </span>
-                        </td>
-                        {settings?.show_volume && (
-                          <td className="px-4 py-3 text-slate-700">{t.volume}</td>
-                        )}
-                        {settings?.show_prices && (
-                          <td className="px-4 py-3 text-slate-700">{t.open_price}</td>
-                        )}
-                        {settings?.show_prices && (
-                          <td className="px-4 py-3 text-slate-700">
-                            {t.is_open ? "—" : t.close_price}
+                        {settings?.show_symbol && (
+                          <td className="px-4 py-3 font-semibold text-slate-900">
+                            {t.symbol}
                           </td>
                         )}
                         {settings?.show_time && (
-                          <td className="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">
+                          <td className="px-4 py-3 text-slate-500 text-xs">
                             {t.open_time
                               ? new Date(t.open_time).toLocaleString("en-IN", {
                                   timeZone: "Asia/Kolkata",
@@ -155,17 +131,58 @@ async function HomeData() {
                               : "—"}
                           </td>
                         )}
-                        <td
-                          className={`px-4 py-3 text-right font-bold ${
-                            pnl > 0
-                              ? "text-emerald-600"
-                              : pnl < 0
-                              ? "text-rose-600"
-                              : "text-slate-500"
-                          }`}
-                        >
-                          {pnl > 0 ? "+" : ""}${pnl.toFixed(2)}
-                        </td>
+                        {settings?.show_type && (
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
+                                t.direction === "buy"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-rose-50 text-rose-700"
+                              }`}
+                            >
+                              {t.direction ? t.direction.toUpperCase() : "—"}
+                            </span>
+                          </td>
+                        )}
+                        {settings?.show_volume && (
+                          <td className="px-4 py-3 text-slate-700">{t.volume}</td>
+                        )}
+                        {settings?.show_prices && (
+                          <td className="px-4 py-3 text-slate-700">{t.open_price}</td>
+                        )}
+                        {settings?.show_sl && (
+                          <td className="px-4 py-3 text-slate-500">
+                            {t.stop_loss ?? "—"}
+                          </td>
+                        )}
+                        {settings?.show_tp && (
+                          <td className="px-4 py-3 text-slate-500">
+                            {t.take_profit ?? "—"}
+                          </td>
+                        )}
+                        {settings?.show_close_price && (
+                          <td className="px-4 py-3 text-slate-700">
+                            {t.is_open ? "—" : t.close_price ?? "—"}
+                          </td>
+                        )}
+                        {settings?.show_profit && (
+                          <td
+                            className={`px-4 py-3 text-right font-bold ${
+                              pnl > 0
+                                ? "text-emerald-600"
+                                : pnl < 0
+                                ? "text-rose-600"
+                                : "text-slate-500"
+                            }`}
+                          >
+                            {pnl > 0 ? "+" : ""}${pnl.toFixed(2)}
+                          </td>
+                        )}
+                        {settings?.show_ticket && (
+                          <td className="px-4 py-3 text-slate-500 font-mono text-xs">
+                            #{t.ticket}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

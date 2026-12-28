@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeftRight, History, LayoutDashboard, Upload, User, Wallet } from "lucide-react";
+import {
+  ArrowLeftRight,
+  History,
+  LayoutDashboard,
+  Share2,
+  Upload,
+  User,
+  Wallet,
+} from "lucide-react";
 import { requireUser } from "@/lib/auth/role";
 import { signOut } from "@/lib/auth/actions";
 
@@ -9,6 +17,7 @@ const NAV = [
   { href: "/dashboard/deposit", label: "Deposit", icon: Upload },
   { href: "/dashboard/withdraw", label: "Withdraw", icon: ArrowLeftRight },
   { href: "/dashboard/history", label: "History", icon: History },
+  { href: "/dashboard/referral", label: "Referral", icon: Share2 },
   { href: "/dashboard/profile", label: "Profile", icon: User },
 ];
 
@@ -24,7 +33,6 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Top bar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link href="/dashboard" className="flex items-center gap-2">
@@ -51,7 +59,6 @@ export default async function DashboardLayout({
       </header>
 
       <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
-        {/* Tab nav */}
         <nav className="flex items-center gap-1 sm:gap-2 overflow-x-auto bg-white rounded-2xl border border-slate-200 p-1.5 mb-6">
           {NAV.map((item) => {
             const Icon = item.icon;

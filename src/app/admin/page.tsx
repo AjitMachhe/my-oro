@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/auth/role";
+import AdjustBalanceModal from "./AdjustBalanceModal";
 
 export default async function AdminUsersPage() {
   const res = await requireAdmin();
@@ -10,13 +11,15 @@ export default async function AdminUsersPage() {
     .select("*")
     .order("created_at", { ascending: false });
 
-  // Latest balance per user
   const { data: balances } = await supabase
     .from("user_balances")
     .select("*")
     .order("updated_at", { ascending: false });
 
-  const latestBalanceByUser = new Map<string, { balance: number; principal: number; profit: number }>();
+  const latestBalanceByUser = new Map<
+    string,
+    { balance: number; principal: number; profit: number }
+  >();
   (balances || []).forEach((b) => {
     if (!latestBalanceByUser.has(b.user_id)) {
       latestBalanceByUser.set(b.user_id, {
@@ -43,11 +46,11 @@ export default async function AdminUsersPage() {
               <tr>
                 <th className="text-left px-4 py-3">User</th>
                 <th className="text-left px-4 py-3">Role</th>
-                <th className="text-left px-4 py-3">Referral</th>
                 <th className="text-right px-4 py-3">Principal</th>
                 <th className="text-right px-4 py-3">Profit</th>
                 <th className="text-right px-4 py-3">Balance</th>
                 <th className="text-left px-4 py-3">Wallet</th>
+                <th className="text-right px-4 py-3">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -72,9 +75,6 @@ export default async function AdminUsersPage() {
                         {p.role}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-indigo-600">
-                      {p.referral_code || "—"}
-                    </td>
                     <td className="px-4 py-3 text-right text-slate-700">
                       ${(b?.principal || 0).toFixed(2)}
                     </td>
@@ -96,6 +96,9 @@ export default async function AdminUsersPage() {
                       {p.bep20_wallet
                         ? `${p.bep20_wallet.slice(0, 6)}…${p.bep20_wallet.slice(-4)}`
                         : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <AdjustBalanceModal userId={p.id} email={p.email} />
                     </td>
                   </tr>
                 );

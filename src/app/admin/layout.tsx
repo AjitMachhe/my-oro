@@ -17,6 +17,7 @@ const NAV = [
   { href: "/admin/deposits", label: "Deposits", icon: ClipboardList },
   { href: "/admin/withdrawals", label: "Withdrawals", icon: Wallet },
   { href: "/admin/qr", label: "QR / Wallet", icon: QrCode },
+  { href: "/admin/cycles", label: "Cycles", icon: LayoutDashboard },
   { href: "/admin/settings", label: "Settings", icon: Settings },
   { href: "/admin/audit", label: "Audit log", icon: History },
 ];

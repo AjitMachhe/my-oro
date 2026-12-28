@@ -1,0 +1,102 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export async function GET() {
+  return NextResponse.json({ ok: true, message: "My Oro MT5 webhook is live." });
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const secret = req.headers.get("x-webhook-secret");
+    if (!secret || secret !== process.env.MT5_WEBHOOK_SECRET) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const admin = createAdminClient();
+
+    // Find current cycle
+    const { data: cycle, error: cycleErr } = await admin
+      .from("cycles")
+      .select("id, status")
+      .in("status", ["open", "trading"])
+      .order("week_start", { ascending: true })
+      .limit(1)
+      .single();
+
+    const errors: string[] = [];
+
+    const openTrades = Array.isArray(body.open_trades) ? body.open_trades : [];
+    for (const t of openTrades) {
+      if (!t.ticket) continue;
+      const { error } = await admin.from("trades").upsert(
+        {
+          ticket: Number(t.ticket),
+          symbol: String(t.symbol || ""),
+          direction: t.type === "buy" ? "buy" : "sell",
+          volume: Number(t.volume || 0),
+          open_price: Number(t.open_price || 0),
+          stop_loss: t.stop_loss ? Number(t.stop_loss) : null,
+          take_profit: t.take_profit ? Number(t.take_profit) : null,
+          open_time: t.open_time
+            ? new Date(t.open_time).toISOString()
+            : new Date().toISOString(),
+          is_open: true,
+          floating_pnl: Number(t.floating_pnl || 0),
+          cycle_id: cycle?.id ?? null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "ticket" }
+      );
+      if (error) {
+        console.error("[mt5 webhook] open upsert error:", error);
+        errors.push(`open ${t.ticket}: ${error.message}`);
+      }
+    }
+
+    const closedTrades = Array.isArray(body.closed_trades)
+      ? body.closed_trades
+      : [];
+    for (const t of closedTrades) {
+      if (!t.ticket) continue;
+      const { error } = await admin.from("trades").upsert(
+        {
+          ticket: Number(t.ticket),
+          symbol: String(t.symbol || ""),
+          direction: t.type === "buy" ? "buy" : "sell",
+          volume: Number(t.volume || 0),
+          open_price: Number(t.open_price || 0),
+          close_price: Number(t.close_price || 0),
+          stop_loss: t.stop_loss ? Number(t.stop_loss) : null,
+          take_profit: t.take_profit ? Number(t.take_profit) : null,
+          open_time: t.open_time ? new Date(t.open_time).toISOString() : null,
+          close_time: t.close_time ? new Date(t.close_time).toISOString() : null,
+          is_open: false,
+          profit: Number(t.profit || 0),
+          cycle_id: cycle?.id ?? null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "ticket" }
+      );
+      if (error) {
+        console.error("[mt5 webhook] closed upsert error:", error);
+        errors.push(`closed ${t.ticket}: ${error.message}`);
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      cycle_id: cycle?.id ?? null,
+      cycle_error: cycleErr?.message ?? null,
+      open_synced: openTrades.length,
+      closed_synced: closedTrades.length,
+      errors,
+    });
+  } catch (e) {
+    console.error("[mt5 webhook] exception:", e);
+    return NextResponse.json(
+      { error: "Webhook failed", detail: String(e) },
+      { status: 500 }
+    );
+  }
+}
