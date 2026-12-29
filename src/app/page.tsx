@@ -57,16 +57,26 @@ async function HomeData() {
   //   return key === todayKey;
   // });
   // Include: today's closed trades + ALL currently open trades
+// const closedToday = tradeList.filter((t) => {
+//     if (t.is_open) return false;
+//     const ts = t.close_time;
+//     if (!ts) return false;
+//     const ist = new Date(
+//       new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+//     );
+//     const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}-${String(ist.getDate()).padStart(2, "0")}`;
+//     return key === todayKey;
+//   });
 const closedToday = tradeList.filter((t) => {
-    if (t.is_open) return false;
-    const ts = t.close_time;
-    if (!ts) return false;
-    const ist = new Date(
-      new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-    );
-    const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}-${String(ist.getDate()).padStart(2, "0")}`;
-    return key === todayKey;
-  });
+  if (t.is_open) return false;
+  const ts = t.close_time || t.open_time;   // ← fallback
+  if (!ts) return false;
+  const ist = new Date(
+    new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+  );
+  const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}-${String(ist.getDate()).padStart(2, "0")}`;
+  return key === todayKey;
+});
 
   // Today's PnL = open floating + closed realized for today only
  const openNow = tradeList.filter((t) => t.is_open);
@@ -103,7 +113,7 @@ const closedToday = tradeList.filter((t) => {
   const calendarDays = Array.from(dayMap.entries())
     .filter(([k]) => k.startsWith(monthKey))
     .map(([date, v]) => ({ date, profit: v.profit, trades: v.trades }));
-    
+
   // const dayMap = new Map<string, { profit: number; trades: number }>();
   // for (const t of tradeList) {
   //   if (t.is_open || !t.close_time) continue;
