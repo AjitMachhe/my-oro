@@ -32,18 +32,47 @@ async function HomeData() {
   const tradeList = trades || [];
   const hasTrades = tradeList.length > 0;
 
-  // SIMPLE: Today = all trades currently in DB (no date filter at all)
-  // Because EA sends only today's closed trades + current open trades,
-  // everything in DB IS today.
   const openTrades = tradeList.filter((t) => t.is_open);
   const closedTrades = tradeList.filter((t) => !t.is_open);
 
-  // Total PnL today = sum of floating + closed
-  const todayPnL =
-    openTrades.reduce((s, t) => s + Number(t.floating_pnl || 0), 0) +
-    closedTrades.reduce((s, t) => s + Number(t.profit || 0), 0);
+  // IST date helper (declared ONCE)
+  const nowIST = new Date(
+    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+  );
+  const todayKey = `${nowIST.getFullYear()}-${String(
+    nowIST.getMonth() + 1
+  ).padStart(2, "0")}-${String(nowIST.getDate()).padStart(2, "0")}`;
+  const monthKey = `${nowIST.getFullYear()}-${String(
+    nowIST.getMonth() + 1
+  ).padStart(2, "0")}`;
 
-  // Calendar: group closed trades by their close date (IST for display)
+  const isToday = (t: any) => {
+    if (t.is_open) return true;
+    const ts = t.close_time || t.open_time;
+    if (!ts) return false;
+    const ist = new Date(
+      new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+    );
+    const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(ist.getDate()).padStart(2, "0")}`;
+    return key === todayKey;
+  };
+
+  // Today's PnL = today's open floating + today's closed profit
+  const todayPnL = tradeList
+    .filter((t) => t.is_open || isToday(t))
+    .reduce(
+      (s, t) => s + Number(t.is_open ? t.floating_pnl || 0 : t.profit || 0),
+      0
+    );
+
+  const todayTradeCount = tradeList.filter(
+    (t) => t.is_open || isToday(t)
+  ).length;
+
+  // Calendar: group closed trades by close date (IST)
   const dayMap = new Map<string, { profit: number; trades: number }>();
   for (const t of closedTrades) {
     const ts = t.close_time || t.open_time;
@@ -51,7 +80,10 @@ async function HomeData() {
     const ist = new Date(
       new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
     );
-    const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}-${String(ist.getDate()).padStart(2, "0")}`;
+    const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(ist.getDate()).padStart(2, "0")}`;
     const cur = dayMap.get(key) || { profit: 0, trades: 0 };
     cur.profit += Number(t.profit || 0);
     cur.trades += 1;
@@ -59,15 +91,12 @@ async function HomeData() {
   }
 
   // Add today's open floating on top of today's cell
-  const nowIST = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
-  const todayKey = `${nowIST.getFullYear()}-${String(nowIST.getMonth() + 1).padStart(2, "0")}-${String(nowIST.getDate()).padStart(2, "0")}`;
-  const monthKey = `${nowIST.getFullYear()}-${String(nowIST.getMonth() + 1).padStart(2, "0")}`;
-
   if (openTrades.length > 0) {
     const cur = dayMap.get(todayKey) || { profit: 0, trades: 0 };
-    cur.profit += openTrades.reduce((s, t) => s + Number(t.floating_pnl || 0), 0);
+    cur.profit += openTrades.reduce(
+      (s, t) => s + Number(t.floating_pnl || 0),
+      0
+    );
     cur.trades += openTrades.length;
     dayMap.set(todayKey, cur);
   }
@@ -123,7 +152,9 @@ async function HomeData() {
 
               <p className="mt-2 text-xs text-slate-400">
                 {hasTrades
-                  ? `${tradeList.length} trade${tradeList.length === 1 ? "" : "s"} — updates live`
+                  ? `${todayTradeCount} trade${
+                      todayTradeCount === 1 ? "" : "s"
+                    } today — updates live`
                   : "Waiting for the next market move"}
               </p>
             </div>
@@ -164,7 +195,9 @@ async function HomeData() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {tradeList.map((t) => {
-                    const pnl = Number(t.is_open ? t.floating_pnl || 0 : t.profit || 0);
+                    const pnl = Number(
+                      t.is_open ? t.floating_pnl || 0 : t.profit || 0
+                    );
                     return (
                       <tr
                         key={t.id}
