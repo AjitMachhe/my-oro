@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
       console.error("[mt5] cycle lookup error:", cycleErr);
     }
 
-    // 3. Collect tickets currently open in MT5
+    // 3. Sync open trades
     const openTrades = Array.isArray(body.open_trades) ? body.open_trades : [];
     const openTickets: number[] = [];
 
@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
           open_time: t.open_time
             ? new Date(t.open_time).toISOString()
             : new Date().toISOString(),
+          trade_date: t.trade_date ? String(t.trade_date) : null,
           is_open: true,
           floating_pnl: Number(t.floating_pnl || 0),
           cycle_id: cycle?.id ?? null,
@@ -76,12 +77,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. ATOMIC CLOSE: any trade marked is_open=true in DB but NOT in this
-    //    openTickets list → close it (regardless of whether list is empty or not).
-    //    This makes DB match MT5's exact state on every push.
-    // Only close trades that were previously open AND are no longer open.
-    // Do NOT close all just because open_tickets is empty (brief EA hiccup).
-    // Closed trades should ONLY come from the `closed_trades` array with real data.
+    // 4. Close trades that are no longer open in MT5
     if (openTickets.length > 0) {
       await admin
         .from("trades")
@@ -89,29 +85,31 @@ export async function POST(req: NextRequest) {
         .eq("is_open", true)
         .not("ticket", "in", `(${openTickets.join(",")})`);
     }
-    // else: do nothing — let `closed_trades` handle real closes
+    // If openTickets is empty: do nothing — let closed_trades handle real closes
+    // (prevents wiping open trades during brief EA hiccups)
 
-    // 5. Sync closed trades (real profit + close price + close time)
-    const closedTrades = Array.isArray(body.closed_trades) ? body.closed_trades : [];
+    // 5. Sync closed trades
+    const closedTrades = Array.isArray(body.closed_trades)
+      ? body.closed_trades
+      : [];
 
     for (const t of closedTrades) {
       if (!t.ticket) continue;
 
-      // Profit fallback if EA sent 0 but prices exist
-
-      const profit = Number(t.profit || 0);
-// Debug log to catch 0-profit issue
-if (profit === 0) {
-  console.warn("[mt5] closed trade with 0 profit:", t);
-}
-
-      //  const profit = Number(t.profit || 0);
-      // let profit = Number(t.profit || 0);
-      // if (profit === 0 && t.close_price && t.open_price && t.volume) {
-      //   const diff = Number(t.close_price) - Number(t.open_price);
-      //   const dir = t.type === "buy" ? 1 : -1;
-      //   profit = diff * dir * Number(t.volume) * 100;
-      // }
+      // profit = sum of profit + swap + commission; EA already sends combined value
+      // If EA sent 0 but close_price/open_price exist, compute fallback
+      let profit = Number(t.profit || 0);
+      if (
+        profit === 0 &&
+        t.close_price &&
+        t.open_price &&
+        t.volume &&
+        Number(t.close_price) !== Number(t.open_price)
+      ) {
+        const diff = Number(t.close_price) - Number(t.open_price);
+        const dir = t.type === "buy" ? 1 : -1;
+        profit = diff * dir * Number(t.volume) * 100;
+      }
 
       await admin.from("trades").upsert(
         {
@@ -125,6 +123,7 @@ if (profit === 0) {
           take_profit: t.take_profit ? Number(t.take_profit) : null,
           open_time: t.open_time ? new Date(t.open_time).toISOString() : null,
           close_time: t.close_time ? new Date(t.close_time).toISOString() : null,
+          trade_date: t.trade_date ? String(t.trade_date) : null,
           is_open: false,
           profit,
           cycle_id: cycle?.id ?? null,
@@ -149,4 +148,3 @@ if (profit === 0) {
     );
   }
 }
-

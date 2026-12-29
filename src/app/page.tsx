@@ -32,34 +32,30 @@ async function HomeData() {
   const tradeList = trades || [];
   const hasTrades = tradeList.length > 0;
 
-  const openTrades = tradeList.filter((t) => t.is_open);
-  const closedTrades = tradeList.filter((t) => !t.is_open);
+  // Today's date from MT5 server time — stored in settings.server_offset_hours
+  // BUT: we now rely on trade_date (from EA), so let's just use latest trade_date in DB!
+  // This guarantees match with what MT5 says is "today" — no clock mismatch.
+  const latestTradeDate = tradeList.length > 0
+    ? tradeList
+        .map((t) => t.trade_date)
+        .filter(Boolean)
+        .sort()
+        .reverse()[0]
+    : null;
 
-  // ---- Simple UTC date key (no timezone math) ----
-  const now = new Date();
-  const todayUTC = now.toISOString().slice(0, 10); // e.g. "2026-12-29"
-  const monthUTC = todayUTC.slice(0, 7); // e.g. "2026-12"
+  const todayDate = latestTradeDate ?? new Date().toISOString().slice(0, 10);
 
-  const dateKeyOf = (ts: string | null) => {
-    if (!ts) return null;
-    return new Date(ts).toISOString().slice(0, 10);
-  };
-
-  // Today = is_open OR close_time UTC date is today
-  // Filter out broken rows (no close_time + not open + zero profit)
+  // Valid trades (skip broken rows)
   const validTrades = tradeList.filter((t) => {
     if (t.is_open) return true;
     if (!t.close_time && Number(t.profit || 0) === 0) return false;
     return true;
   });
 
-  const todayTrades = validTrades.filter((t) => {
-    if (t.is_open) return true;
-    return dateKeyOf(t.close_time || t.open_time) === todayUTC;
-  });
-
-  const todayClosed = todayTrades.filter((t) => !t.is_open);
+  // Today = trades with trade_date === todayDate
+  const todayTrades = validTrades.filter((t) => t.trade_date === todayDate);
   const todayOpen = todayTrades.filter((t) => t.is_open);
+  const todayClosed = todayTrades.filter((t) => !t.is_open);
 
   const todayPnL =
     todayOpen.reduce((s, t) => s + Number(t.floating_pnl || 0), 0) +
@@ -67,10 +63,11 @@ async function HomeData() {
 
   const todayTradeCount = todayTrades.length;
 
-  // ---- Calendar: group closed trades by close date (UTC) ----
+  // Calendar: group closed trades by trade_date
   const dayMap = new Map<string, { profit: number; trades: number }>();
-  for (const t of closedTrades) {
-    const key = dateKeyOf(t.close_time || t.open_time);
+  for (const t of validTrades) {
+    if (t.is_open) continue;
+    const key = t.trade_date || (t.close_time ? new Date(t.close_time).toISOString().slice(0, 10) : null);
     if (!key) continue;
     const cur = dayMap.get(key) || { profit: 0, trades: 0 };
     cur.profit += Number(t.profit || 0);
@@ -78,19 +75,18 @@ async function HomeData() {
     dayMap.set(key, cur);
   }
 
-  // Add today's open floating on top of today's cell
+  // Add today's open floating on top
   if (todayOpen.length > 0) {
-    const cur = dayMap.get(todayUTC) || { profit: 0, trades: 0 };
-    cur.profit += todayOpen.reduce(
-      (s, t) => s + Number(t.floating_pnl || 0),
-      0
-    );
+    const cur = dayMap.get(todayDate) || { profit: 0, trades: 0 };
+    cur.profit += todayOpen.reduce((s, t) => s + Number(t.floating_pnl || 0), 0);
     cur.trades += todayOpen.length;
-    dayMap.set(todayUTC, cur);
+    dayMap.set(todayDate, cur);
   }
 
+  const monthDate = todayDate.slice(0, 7);
+
   const calendarDays = Array.from(dayMap.entries())
-    .filter(([k]) => k.startsWith(monthUTC))
+    .filter(([k]) => k.startsWith(monthDate))
     .map(([date, v]) => ({ date, profit: v.profit, trades: v.trades }));
 
   return (
@@ -148,17 +144,17 @@ async function HomeData() {
       </section>
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
-        <ProfitCalendar days={calendarDays} monthLabel={monthUTC} />
+        <ProfitCalendar days={calendarDays} monthLabel={monthDate} />
       </section>
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-slate-900">Live Trades</h2>
+          <h2 className="text-xl font-bold text-slate-900">Today&apos;s Trades</h2>
           <span className="text-xs text-slate-400">Updates every 2s</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-          {!hasTrades ? (
+          {todayTrades.length === 0 ? (
             <div className="p-10 text-center text-slate-500 text-sm">
               No trades today yet. Check back soon.
             </div>
@@ -179,7 +175,7 @@ async function HomeData() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {tradeList.map((t) => {
+                  {todayTrades.map((t) => {
                     const pnl = Number(
                       t.is_open ? t.floating_pnl || 0 : t.profit || 0
                     );
