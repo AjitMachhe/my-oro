@@ -35,55 +35,36 @@ async function HomeData() {
   const openTrades = tradeList.filter((t) => t.is_open);
   const closedTrades = tradeList.filter((t) => !t.is_open);
 
-  // IST date helper (declared ONCE)
-  const nowIST = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
-  const todayKey = `${nowIST.getFullYear()}-${String(
-    nowIST.getMonth() + 1
-  ).padStart(2, "0")}-${String(nowIST.getDate()).padStart(2, "0")}`;
-  const monthKey = `${nowIST.getFullYear()}-${String(
-    nowIST.getMonth() + 1
-  ).padStart(2, "0")}`;
+  // ---- Simple UTC date key (no timezone math) ----
+  const now = new Date();
+  const todayUTC = now.toISOString().slice(0, 10); // e.g. "2026-12-29"
+  const monthUTC = todayUTC.slice(0, 7); // e.g. "2026-12"
 
-  const isToday = (t: any) => {
-    if (t.is_open) return true;
-    const ts = t.close_time || t.open_time;
-    if (!ts) return false;
-    const ist = new Date(
-      new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-    );
-    const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(
-      2,
-      "0"
-    )}-${String(ist.getDate()).padStart(2, "0")}`;
-    return key === todayKey;
+  const dateKeyOf = (ts: string | null) => {
+    if (!ts) return null;
+    return new Date(ts).toISOString().slice(0, 10);
   };
 
-  // Today's PnL = today's open floating + today's closed profit
-  const todayPnL = tradeList
-    .filter((t) => t.is_open || isToday(t))
-    .reduce(
-      (s, t) => s + Number(t.is_open ? t.floating_pnl || 0 : t.profit || 0),
-      0
-    );
+  // Today = is_open OR close_time UTC date is today
+  const todayTrades = tradeList.filter((t) => {
+    if (t.is_open) return true;
+    return dateKeyOf(t.close_time || t.open_time) === todayUTC;
+  });
 
-  const todayTradeCount = tradeList.filter(
-    (t) => t.is_open || isToday(t)
-  ).length;
+  const todayClosed = todayTrades.filter((t) => !t.is_open);
+  const todayOpen = todayTrades.filter((t) => t.is_open);
 
-  // Calendar: group closed trades by close date (IST)
+  const todayPnL =
+    todayOpen.reduce((s, t) => s + Number(t.floating_pnl || 0), 0) +
+    todayClosed.reduce((s, t) => s + Number(t.profit || 0), 0);
+
+  const todayTradeCount = todayTrades.length;
+
+  // ---- Calendar: group closed trades by close date (UTC) ----
   const dayMap = new Map<string, { profit: number; trades: number }>();
   for (const t of closedTrades) {
-    const ts = t.close_time || t.open_time;
-    if (!ts) continue;
-    const ist = new Date(
-      new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-    );
-    const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(
-      2,
-      "0"
-    )}-${String(ist.getDate()).padStart(2, "0")}`;
+    const key = dateKeyOf(t.close_time || t.open_time);
+    if (!key) continue;
     const cur = dayMap.get(key) || { profit: 0, trades: 0 };
     cur.profit += Number(t.profit || 0);
     cur.trades += 1;
@@ -91,18 +72,18 @@ async function HomeData() {
   }
 
   // Add today's open floating on top of today's cell
-  if (openTrades.length > 0) {
-    const cur = dayMap.get(todayKey) || { profit: 0, trades: 0 };
-    cur.profit += openTrades.reduce(
+  if (todayOpen.length > 0) {
+    const cur = dayMap.get(todayUTC) || { profit: 0, trades: 0 };
+    cur.profit += todayOpen.reduce(
       (s, t) => s + Number(t.floating_pnl || 0),
       0
     );
-    cur.trades += openTrades.length;
-    dayMap.set(todayKey, cur);
+    cur.trades += todayOpen.length;
+    dayMap.set(todayUTC, cur);
   }
 
   const calendarDays = Array.from(dayMap.entries())
-    .filter(([k]) => k.startsWith(monthKey))
+    .filter(([k]) => k.startsWith(monthUTC))
     .map(([date, v]) => ({ date, profit: v.profit, trades: v.trades }));
 
   return (
@@ -130,7 +111,6 @@ async function HomeData() {
             <AccountBalanceCard account={account} />
           </div>
 
-          {/* Today's PnL */}
           <div className="mt-8 max-w-2xl mx-auto">
             <div className="rounded-3xl bg-white border border-slate-200 shadow-lg shadow-indigo-100/60 p-8 text-center">
               <p className="text-sm font-medium text-slate-500">
@@ -152,9 +132,7 @@ async function HomeData() {
 
               <p className="mt-2 text-xs text-slate-400">
                 {hasTrades
-                  ? `${todayTradeCount} trade${
-                      todayTradeCount === 1 ? "" : "s"
-                    } today — updates live`
+                  ? `${todayTradeCount} trade${todayTradeCount === 1 ? "" : "s"} today — updates live`
                   : "Waiting for the next market move"}
               </p>
             </div>
@@ -163,7 +141,7 @@ async function HomeData() {
       </section>
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
-        <ProfitCalendar days={calendarDays} monthLabel={monthKey} />
+        <ProfitCalendar days={calendarDays} monthLabel={monthUTC} />
       </section>
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
