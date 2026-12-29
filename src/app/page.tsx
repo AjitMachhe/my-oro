@@ -27,113 +27,54 @@ async function HomeData() {
     .from("trades")
     .select("*")
     .order("open_time", { ascending: false })
-    .limit(50);
+    .limit(200);
 
   const tradeList = trades || [];
   const hasTrades = tradeList.length > 0;
 
-  // Today's date in IST
-  const nowIST = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
-  const todayKey = `${nowIST.getFullYear()}-${String(
-    nowIST.getMonth() + 1
-  ).padStart(2, "0")}-${String(nowIST.getDate()).padStart(2, "0")}`;
-  const monthKey = `${nowIST.getFullYear()}-${String(
-    nowIST.getMonth() + 1
-  ).padStart(2, "0")}`;
+  // SIMPLE: Today = all trades currently in DB (no date filter at all)
+  // Because EA sends only today's closed trades + current open trades,
+  // everything in DB IS today.
+  const openTrades = tradeList.filter((t) => t.is_open);
+  const closedTrades = tradeList.filter((t) => !t.is_open);
 
-  // Filter trades to today (by open_time or close_time in IST)
-  // const todayTrades = tradeList.filter((t) => {
-  //   const ts = t.close_time || t.open_time;
-  //   if (!ts) return false;
-  //   const ist = new Date(
-  //     new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  //   );
-  //   const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(
-  //     2,
-  //     "0"
-  //   )}-${String(ist.getDate()).padStart(2, "0")}`;
-  //   return key === todayKey;
-  // });
-  // Include: today's closed trades + ALL currently open trades
-// const closedToday = tradeList.filter((t) => {
-//     if (t.is_open) return false;
-//     const ts = t.close_time;
-//     if (!ts) return false;
-//     const ist = new Date(
-//       new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-//     );
-//     const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}-${String(ist.getDate()).padStart(2, "0")}`;
-//     return key === todayKey;
-//   });
-const closedToday = tradeList.filter((t) => {
-  if (t.is_open) return false;
-  const ts = t.close_time || t.open_time;   // ← fallback
-  if (!ts) return false;
-  const ist = new Date(
-    new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
-  const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}-${String(ist.getDate()).padStart(2, "0")}`;
-  return key === todayKey;
-});
-
-  // Today's PnL = open floating + closed realized for today only
- const openNow = tradeList.filter((t) => t.is_open);
-
+  // Total PnL today = sum of floating + closed
   const todayPnL =
-    openNow.reduce((s, t) => s + Number(t.floating_pnl || 0), 0) +
-    closedToday.reduce((s, t) => s + Number(t.profit || 0), 0);
+    openTrades.reduce((s, t) => s + Number(t.floating_pnl || 0), 0) +
+    closedTrades.reduce((s, t) => s + Number(t.profit || 0), 0);
 
-  const todayTrades = [...openNow, ...closedToday];
-
-  // Calendar = only closed trades grouped by close date (IST)
-    // Aggregate calendar days: closed trades by close date + today's open floating
+  // Calendar: group closed trades by their close date (IST for display)
   const dayMap = new Map<string, { profit: number; trades: number }>();
-  for (const t of tradeList) {
-    if (t.is_open || !t.close_time) continue;
-    const closeIST = new Date(
-      new Date(t.close_time).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+  for (const t of closedTrades) {
+    const ts = t.close_time || t.open_time;
+    if (!ts) continue;
+    const ist = new Date(
+      new Date(ts).toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
     );
-    const key = `${closeIST.getFullYear()}-${String(closeIST.getMonth() + 1).padStart(2, "0")}-${String(closeIST.getDate()).padStart(2, "0")}`;
+    const key = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}-${String(ist.getDate()).padStart(2, "0")}`;
     const cur = dayMap.get(key) || { profit: 0, trades: 0 };
     cur.profit += Number(t.profit || 0);
     cur.trades += 1;
     dayMap.set(key, cur);
   }
 
-  // Add today's open floating PnL on top of today's closed profit
-  if (openNow.length > 0) {
+  // Add today's open floating on top of today's cell
+  const nowIST = new Date(
+    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+  );
+  const todayKey = `${nowIST.getFullYear()}-${String(nowIST.getMonth() + 1).padStart(2, "0")}-${String(nowIST.getDate()).padStart(2, "0")}`;
+  const monthKey = `${nowIST.getFullYear()}-${String(nowIST.getMonth() + 1).padStart(2, "0")}`;
+
+  if (openTrades.length > 0) {
     const cur = dayMap.get(todayKey) || { profit: 0, trades: 0 };
-    cur.profit += openNow.reduce((s, t) => s + Number(t.floating_pnl || 0), 0);
-    cur.trades += openNow.length;
+    cur.profit += openTrades.reduce((s, t) => s + Number(t.floating_pnl || 0), 0);
+    cur.trades += openTrades.length;
     dayMap.set(todayKey, cur);
   }
 
   const calendarDays = Array.from(dayMap.entries())
     .filter(([k]) => k.startsWith(monthKey))
     .map(([date, v]) => ({ date, profit: v.profit, trades: v.trades }));
-
-  // const dayMap = new Map<string, { profit: number; trades: number }>();
-  // for (const t of tradeList) {
-  //   if (t.is_open || !t.close_time) continue;
-  //   const closeIST = new Date(
-  //     new Date(t.close_time).toLocaleString("en-US", {
-  //       timeZone: "Asia/Kolkata",
-  //     })
-  //   );
-  //   const key = `${closeIST.getFullYear()}-${String(
-  //     closeIST.getMonth() + 1
-  //   ).padStart(2, "0")}-${String(closeIST.getDate()).padStart(2, "0")}`;
-  //   const cur = dayMap.get(key) || { profit: 0, trades: 0 };
-  //   cur.profit += Number(t.profit || 0);
-  //   cur.trades += 1;
-  //   dayMap.set(key, cur);
-  // }
-
-  // const calendarDays = Array.from(dayMap.entries())
-  //   .filter(([k]) => k.startsWith(monthKey))
-  //   .map(([date, v]) => ({ date, profit: v.profit, trades: v.trades }));
 
   return (
     <SiteLayout>
@@ -156,7 +97,6 @@ const closedToday = tradeList.filter((t) => {
             </p>
           </div>
 
-          {/* Live Account Balance */}
           <div className="mt-10">
             <AccountBalanceCard account={account} />
           </div>
@@ -183,9 +123,7 @@ const closedToday = tradeList.filter((t) => {
 
               <p className="mt-2 text-xs text-slate-400">
                 {hasTrades
-                  ? `${todayTrades.length} trade${
-                      todayTrades.length === 1 ? "" : "s"
-                    } today — updates live`
+                  ? `${tradeList.length} trade${tradeList.length === 1 ? "" : "s"} — updates live`
                   : "Waiting for the next market move"}
               </p>
             </div>
@@ -193,12 +131,10 @@ const closedToday = tradeList.filter((t) => {
         </div>
       </section>
 
-      {/* Profit Calendar */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
         <ProfitCalendar days={calendarDays} monthLabel={monthKey} />
       </section>
 
-      {/* MT5-style trades table */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-bold text-slate-900">Live Trades</h2>
@@ -301,7 +237,6 @@ const closedToday = tradeList.filter((t) => {
         </div>
       </section>
 
-      {/* How it works teaser */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-16">
         <div className="rounded-3xl bg-slate-900 text-white p-8 sm:p-10 grid sm:grid-cols-3 gap-6">
           <div>

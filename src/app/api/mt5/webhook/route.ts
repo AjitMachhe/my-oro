@@ -100,12 +100,20 @@ export async function POST(req: NextRequest) {
       if (!t.ticket) continue;
 
       // Profit fallback if EA sent 0 but prices exist
-      let profit = Number(t.profit || 0);
-      if (profit === 0 && t.close_price && t.open_price && t.volume) {
-        const diff = Number(t.close_price) - Number(t.open_price);
-        const dir = t.type === "buy" ? 1 : -1;
-        profit = diff * dir * Number(t.volume) * 100;
-      }
+
+      const profit = Number(t.profit || 0);
+// Debug log to catch 0-profit issue
+if (profit === 0) {
+  console.warn("[mt5] closed trade with 0 profit:", t);
+}
+
+      //  const profit = Number(t.profit || 0);
+      // let profit = Number(t.profit || 0);
+      // if (profit === 0 && t.close_price && t.open_price && t.volume) {
+      //   const diff = Number(t.close_price) - Number(t.open_price);
+      //   const dir = t.type === "buy" ? 1 : -1;
+      //   profit = diff * dir * Number(t.volume) * 100;
+      // }
 
       await admin.from("trades").upsert(
         {
