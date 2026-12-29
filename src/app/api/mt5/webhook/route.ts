@@ -113,7 +113,16 @@ export async function POST(req: NextRequest) {
           open_time: t.open_time ? new Date(t.open_time).toISOString() : null,
           close_time: t.close_time ? new Date(t.close_time).toISOString() : null,
           is_open: false,
-          profit: Number(t.profit || 0),
+          profit: (() => {
+  let p = Number(t.profit || 0);
+  if (p === 0 && t.close_price && t.open_price && t.volume) {
+    const diff = Number(t.close_price) - Number(t.open_price);
+    const dir = t.type === "buy" ? 1 : -1;
+    // XAUUSD approximate: 0.01 lot ~ $1 per $1 move on most brokers — conservative fallback
+    p = diff * dir * Number(t.volume) * 100;
+  }
+  return p;
+})(),
           cycle_id: cycle?.id ?? null,
           updated_at: new Date().toISOString(),
         },
