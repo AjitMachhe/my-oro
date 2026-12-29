@@ -46,7 +46,14 @@ async function HomeData() {
   };
 
   // Today = is_open OR close_time UTC date is today
-  const todayTrades = tradeList.filter((t) => {
+  // Filter out broken rows (no close_time + not open + zero profit)
+  const validTrades = tradeList.filter((t) => {
+    if (t.is_open) return true;
+    if (!t.close_time && Number(t.profit || 0) === 0) return false;
+    return true;
+  });
+
+  const todayTrades = validTrades.filter((t) => {
     if (t.is_open) return true;
     return dateKeyOf(t.close_time || t.open_time) === todayUTC;
   });
