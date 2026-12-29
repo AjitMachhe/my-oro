@@ -78,15 +78,20 @@ export async function POST(req: NextRequest) {
 
     // 4. SAFE auto-close: only mark trades closed if they haven't been touched in >60s
     //    (prevents wiping open trades during a brief EA hiccup)
-    const cutoff = new Date(Date.now() - 60 * 1000).toISOString();
-
+    // 4. Mark trades closed if they weren't in the latest open_trades list
+    //    (safer than time-based — directly mirrors MT5's current open positions)
     if (openTickets.length > 0) {
       await admin
         .from("trades")
         .update({ is_open: false, updated_at: new Date().toISOString() })
         .eq("is_open", true)
-        .lt("updated_at", cutoff)
         .not("ticket", "in", `(${openTickets.join(",")})`);
+    } else {
+      // No open trades in this push — close all still-open trades
+      await admin
+        .from("trades")
+        .update({ is_open: false, updated_at: new Date().toISOString() })
+        .eq("is_open", true);
     }
     // else: DO NOTHING — don't mark all open as closed if list is empty.
     // (the 60s cutoff above covers legit "trade actually closed" scenarios)
