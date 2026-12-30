@@ -1,14 +1,21 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ArrowDownRight, Wallet, TrendingUp, Clock } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ArrowDownRight,
+  Wallet,
+  TrendingUp,
+  Coins,
+  Clock,
+} from "lucide-react";
 import { requireUser } from "@/lib/auth/role";
-import AutoRefresh from "@/components/AutoRefresh";
-
 
 export default async function DashboardOverview() {
   const res = await requireUser();
   if (!res) return null;
   const { supabase, user, profile } = res;
 
+  // Latest balance row
   const { data: balances } = await supabase
     .from("user_balances")
     .select("*")
@@ -16,11 +23,25 @@ export default async function DashboardOverview() {
     .order("updated_at", { ascending: false })
     .limit(1);
 
-  const bal = balances?.[0];
-  const principal = Number(bal?.principal || 0);
-  const profit = Number(bal?.profit_share || 0);
-  const total = Number(bal?.balance || 0);
+  const latest = balances?.[0];
 
+  // Sum of all-time profit across cycles
+  const { data: allBalances } = await supabase
+    .from("user_balances")
+    .select("profit_share, principal")
+    .eq("user_id", user.id);
+
+  const totalDeposited =
+    (allBalances || []).reduce((s, b) => s + Number(b.principal || 0), 0) || 0;
+
+  const totalProfit = (allBalances || []).reduce(
+    (s, b) => s + Number(b.profit_share || 0),
+    0
+  );
+
+  const withdrawable = Number(latest?.balance || 0);
+
+  // Recent deposits / withdrawals
   const { data: deposits } = await supabase
     .from("deposits")
     .select("id, amount, status, created_at")
@@ -37,56 +58,74 @@ export default async function DashboardOverview() {
 
   return (
     <div className="space-y-6">
-      <AutoRefresh intervalMs={2000} />
       {/* Welcome */}
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
           Welcome, {profile?.full_name || user.email}
         </h1>
         <p className="text-slate-500 text-sm mt-1">
-          Your trading account overview. Updates daily morning.
+          Your investment overview. Updated every morning.
         </p>
       </div>
 
-      {/* Balance cards */}
+      {/* Investor Summary — 3 big cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* Deposited */}
         <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
           <div className="flex items-center justify-between">
-            <p className="text-xs uppercase tracking-wide text-slate-500">Principal</p>
-            <Wallet className="w-4 h-4 text-slate-400" />
+            <p className="text-xs uppercase tracking-wide text-slate-500 font-semibold">
+              Deposited
+            </p>
+            <Coins className="w-4 h-4 text-slate-400" />
           </div>
-          <p className="mt-2 text-2xl font-extrabold text-slate-900">
-            ${principal.toFixed(2)}
+          <p className="mt-2 text-3xl font-extrabold text-slate-900">
+            ${totalDeposited.toFixed(2)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">Your deposited amount</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Your total USDT deposited
+          </p>
         </div>
 
+        {/* Total Profit */}
         <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
           <div className="flex items-center justify-between">
-            <p className="text-xs uppercase tracking-wide text-slate-500">Profit share</p>
-            {profit >= 0 ? (
+            <p className="text-xs uppercase tracking-wide text-slate-500 font-semibold">
+              Total Profit
+            </p>
+            {totalProfit >= 0 ? (
               <ArrowUpRight className="w-4 h-4 text-emerald-600" />
             ) : (
               <ArrowDownRight className="w-4 h-4 text-rose-600" />
             )}
           </div>
           <p
-            className={`mt-2 text-2xl font-extrabold ${
-              profit > 0 ? "text-emerald-600" : profit < 0 ? "text-rose-600" : "text-slate-900"
+            className={`mt-2 text-3xl font-extrabold ${
+              totalProfit > 0
+                ? "text-emerald-600"
+                : totalProfit < 0
+                ? "text-rose-600"
+                : "text-slate-900"
             }`}
           >
-            {profit > 0 ? "+" : ""}${profit.toFixed(2)}
+            {totalProfit > 0 ? "+" : ""}${totalProfit.toFixed(2)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">Latest cycle result</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Profit earned across cycles
+          </p>
         </div>
 
+        {/* Withdrawable */}
         <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-500 text-white p-5 shadow-lg shadow-indigo-200">
           <div className="flex items-center justify-between">
-            <p className="text-xs uppercase tracking-wide text-indigo-100">Total balance</p>
-            <TrendingUp className="w-4 h-4 text-indigo-200" />
+            <p className="text-xs uppercase tracking-wide text-indigo-100 font-semibold">
+              Withdrawable
+            </p>
+            <Wallet className="w-4 h-4 text-indigo-200" />
           </div>
-          <p className="mt-2 text-2xl font-extrabold">${total.toFixed(2)}</p>
-          <p className="mt-1 text-xs text-indigo-100">Withdrawable Friday</p>
+          <p className="mt-2 text-3xl font-extrabold">${withdrawable.toFixed(2)}</p>
+          <p className="mt-1 text-xs text-indigo-100">
+            Available to withdraw Friday
+          </p>
         </div>
       </div>
 
@@ -144,7 +183,9 @@ export default async function DashboardOverview() {
             <ul className="space-y-2 text-sm">
               {deposits.map((d) => (
                 <li key={d.id} className="flex items-center justify-between">
-                  <span className="font-medium text-slate-800">${Number(d.amount).toFixed(2)}</span>
+                  <span className="font-medium text-slate-800">
+                    ${Number(d.amount).toFixed(2)}
+                  </span>
                   <StatusBadge status={d.status} />
                 </li>
               ))}
@@ -168,7 +209,9 @@ export default async function DashboardOverview() {
             <ul className="space-y-2 text-sm">
               {withdrawals.map((w) => (
                 <li key={w.id} className="flex items-center justify-between">
-                  <span className="font-medium text-slate-800">${Number(w.amount).toFixed(2)}</span>
+                  <span className="font-medium text-slate-800">
+                    ${Number(w.amount).toFixed(2)}
+                  </span>
                   <StatusBadge status={w.status} />
                 </li>
               ))}

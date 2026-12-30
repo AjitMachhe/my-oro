@@ -43,6 +43,28 @@ export default async function DashboardLayout({
           </Link>
 
           <div className="flex items-center gap-3 text-sm">
+  <span className="hidden sm:inline text-slate-500">
+    {profile?.full_name || user.email}
+  </span>
+  {profile?.role === "admin" && (
+    <Link
+      href="/admin"
+      className="rounded-lg bg-emerald-600 text-white px-3 py-1.5 text-xs font-semibold hover:bg-emerald-700 transition"
+    >
+      Admin Panel
+    </Link>
+  )}
+  <form action={signOut}>
+    <button
+      type="submit"
+      className="rounded-lg bg-slate-900 text-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-700 transition"
+    >
+      Sign out
+    </button>
+  </form>
+</div>
+
+          {/* <div className="flex items-center gap-3 text-sm">
             <span className="hidden sm:inline text-slate-500">
               {profile?.full_name || user.email}
             </span>
@@ -54,7 +76,7 @@ export default async function DashboardLayout({
                 Sign out
               </button>
             </form>
-          </div>
+          </div> */}
         </div>
       </header>
 
